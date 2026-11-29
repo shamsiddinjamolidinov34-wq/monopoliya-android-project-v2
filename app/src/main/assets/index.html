@@ -1,0 +1,1763 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monopoliya v2.0 — Onlayn (NVDA Remote + Ovozli Chat) va Offlayn (Botlar)</title>
+  <!-- PeerJS (WebRTC ma'lumot va jonli mikrofon ovozli aloqasi uchun) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #334155;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #64748b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    button:hover:not(:disabled) { background: #475569; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    :focus-visible {
+      outline: 3px solid #fde047;
+      outline-offset: 2px;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 2px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .app-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      padding: 16px;
+      max-width: 1480px;
+      margin: 0 auto;
+    }
+
+    @media (max-width: 980px) {
+      .app-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .btn-primary { background: #0284c7; border-color: #7dd3fc; }
+    .btn-success { background: #15803d; border-color: #86efac; }
+    .btn-warn { background: #b45309; border-color: #fcd34d; }
+    .btn-danger { background: #b91c1c; border-color: #fca5a5; }
+    .btn-purple { background: #6d28d9; border-color: #c4b5fd; }
+
+    .players-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .player-box {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+
+    .player-box.active {
+      border-color: #fde047;
+      box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35);
+    }
+
+    .player-box.bankrupt {
+      opacity: 0.55;
+      border-style: dashed;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #334155;
+      border: 1px solid #94a3b8;
+      margin-left: 4px;
+    }
+
+    .badge-bot { background: #7c2d12; border-color: #fdba74; }
+    .badge-online { background: #065f46; border-color: #6ee7b7; }
+
+    .token-dot {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+      border: 2px solid #fff;
+    }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .tile {
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 0.9rem;
+    }
+
+    .tile.current-pos {
+      border-color: #38bdf8;
+      background: #0c4a6e;
+    }
+
+    .color-bar {
+      height: 8px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+    }
+
+    .log-box {
+      max-height: 220px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.92rem;
+    }
+
+    .log-item {
+      padding: 4px 0;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .status-banner {
+      background: #082f49;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 1.03rem;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .qa-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-top: 8px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    @media (max-width: 600px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>🎲 Monopoliya v2.0</strong> — Onlayn (Server + Kod + Mikrofon) &amp; Offlayn (Aqlli Botlar)
+    </div>
+    <div class="controls-row" style="margin-top:0;">
+      <button id="toggleVoiceBtn" aria-pressed="true">🔊 Ovozli oʻqish: YONI</button>
+      <button id="toggleSfxBtn" aria-pressed="true">🎵 Effektlar: YONI</button>
+      <button id="enrichBoardBtn" class="btn-warn">🌐 Internetdan boyitish</button>
+    </div>
+  </header>
+
+  <div id="liveAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  <div id="remoteAudiosContainer" aria-hidden="true"></div>
+
+  <main class="app-grid">
+    <!-- CHAP USTUN: O'YIN REJIMI, BOSHQARUV VA MAYDON -->
+    <section aria-label="Oʻyin rejimi, boshqaruv va maydon">
+
+      <!-- 1. OFFLAYN VA ONLAYN SOZLAMALARI -->
+      <div class="card">
+        <h2 style="margin:0 0 8px 0; font-size:1.15rem;">🌐 Oʻyin rejimi: Offlayn (Botlar) yoki Onlayn (Server + Kod)</h2>
+
+        <div class="controls-row">
+          <label>
+            Rejimni tanlang:
+            <select id="gameModeSelect" aria-label="Oʻyin rejimini tanlang">
+              <option value="offline" selected>🤖 Offlayn (Botlar bilan oʻynash)</option>
+              <option value="online_host">📡 Onlayn — Tashkilotchi (Server yaratish)</option>
+              <option value="online_join">🔗 Onlayn — Ulanish (Kod orqali kirish)</option>
+            </select>
+          </label>
+
+          <label>
+            Ismingiz:
+            <input id="playerNameInput" type="text" value="Ochilboy" style="width:140px;" />
+          </label>
+        </div>
+
+        <!-- OFFLAYN PANEL -->
+        <div id="offlinePanel" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+          <div class="controls-row">
+            <label>
+              Botlar soni (sizdan tashqari):
+              <select id="botCountSelect" aria-label="Botlar sonini tanlang">
+                <option value="1">1 ta bot (Jami 2 oʻyinchi)</option>
+                <option value="2" selected>2 ta bot (Jami 3 oʻyinchi)</option>
+                <option value="3">3 ta bot (Jami 4 oʻyinchi)</option>
+                <option value="4">4 ta bot (Jami 5 oʻyinchi)</option>
+                <option value="5">5 ta bot (Jami 6 oʻyinchi)</option>
+              </select>
+            </label>
+            <button id="addOneBotBtn" class="btn-purple">➕ +1 Bot qoʻshish</button>
+            <button id="startOfflineBtn" class="btn-success">▶️ Offlayn oʻyinni boshlash</button>
+          </div>
+          <p style="margin:6px 0 0 0; font-size:0.88rem; color:var(--muted);">
+            Offlayn rejimda tanlangan sondagi aqlli botlar avtomatik qoʻshiladi va oʻz navbatida zar tashlab, mulk sotib oladi hamda uy quradi.
+          </p>
+        </div>
+
+        <!-- ONLAYN PANEL (NVD REMOTE / SERVER + KOD + MIKROFON) -->
+        <div id="onlinePanel" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+          <div class="grid-2">
+            <div>
+              <label for="serverAddressInput" style="display:block; font-size:0.88rem; margin-bottom:4px;">
+                Server manzili (NVDA Remote / WebRTC Relay):
+              </label>
+              <input
+                id="serverAddressInput"
+                type="text"
+                value="nvdaremote.com"
+                placeholder="nvdaremote.com"
+                style="width:100%;"
+              />
+            </div>
+            <div>
+              <label for="roomCodeInput" style="display:block; font-size:0.88rem; margin-bottom:4px;">
+                Xona / Ulanish kodi (masalan: 7744 yoki tashkilotchi kodi):
+              </label>
+              <input
+                id="roomCodeInput"
+                type="text"
+                placeholder="Masalan: 7744"
+                style="width:100%;"
+              />
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <button id="createRoomBtn" class="btn-primary">📡 Serverga ulanish va xona ochish</button>
+            <button id="joinRoomBtn" class="btn-success">🔗 Kod orqali oʻyinga qoʻshilish</button>
+            <button id="startOnlineMatchBtn" class="btn-warn" disabled>🚀 Onlayn oʻyinni boshlash (2–6 kishi)</button>
+            <button id="toggleMicBtn" class="btn-purple" aria-pressed="false">🎙️ Mikrofon: OʻCHIQ (M)</button>
+          </div>
+
+          <div id="onlineStatusBox" style="margin-top:8px; font-size:0.9rem; color:#fde047;">
+            Onlayn ulanish kutilmoqda. Server manzili va xona kodini kiriting.
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. O'YIN BOSHQARUVI -->
+      <div class="card">
+        <div id="statusBanner" class="status-banner" role="status">
+          Oʻyin yuklanmoqda...
+        </div>
+
+        <div class="controls-row">
+          <button id="rollDiceBtn" class="btn-success">🎲 Zar tashlash (Space)</button>
+          <button id="buyPropBtn" class="btn-primary" disabled>🏠 Sotib olish (B)</button>
+          <button id="buildHouseBtn" disabled>🏗️ Uy qurish (+1)</button>
+          <button id="mortgageBtn" disabled>🏦 Garov / Yechish</button>
+          <button id="payJailFineBtn" disabled>🔓 Qamoqdan jarima ($50)</button>
+          <button id="endTurnBtn" class="btn-warn" disabled>➡️ Yurishni tugatish (E)</button>
+          <button id="readStateBtn">📢 Holatni ovozda ayt (R)</button>
+          <button id="rulesHelpBtn">📖 Qoidalar va tugmalar (H)</button>
+        </div>
+
+        <div id="diceResult" style="margin-top:10px; font-weight:700; color:#fde047;"></div>
+      </div>
+
+      <!-- 3. O'YINCHILAR HOLATI -->
+      <div class="card">
+        <h2 style="margin:0 0 6px 0; font-size:1.15rem;">👥 Oʻyinchilar holati (2–6 kishi / bot)</h2>
+        <div id="playersContainer" class="players-list"></div>
+      </div>
+
+      <!-- 4. MAYDON KATAKLARI -->
+      <div class="card">
+        <h2 style="margin:0 0 6px 0; font-size:1.15rem;">🗺️ Oʻyin maydoni kataklari (24 katakli toʻliq sikl)</h2>
+        <div id="boardContainer" class="board-grid"></div>
+      </div>
+    </section>
+
+    <!-- O'NG USTUN: JURNAL, SAVOLLAR VA GEMINI -->
+    <aside aria-label="Voqealar jurnali, savollar va Gemini yordamchisi">
+      <div class="card">
+        <h2 style="margin:0 0 6px 0; font-size:1.15rem;">📜 Voqealar jurnali</h2>
+        <div id="logContainer" class="log-box" role="log" aria-live="polite"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 6px 0; font-size:1.15rem;">🔑 Gemini API kaliti va savol qoldirish</h2>
+        <p style="margin:0 0 8px 0; font-size:0.92rem; color:var(--muted);">
+          Ilova boʻyicha savolingizni qoldiring. Agar Gemini API kalitini kiritsangiz, savolingizga darhol javob olasiz.
+        </p>
+
+        <div style="margin-bottom:8px;">
+          <label for="geminiKeyInput" style="display:block; font-size:0.9rem; margin-bottom:4px;">
+            Gemini API kaliti (ilova xotirasida saqlanadi):
+          </label>
+          <input
+            id="geminiKeyInput"
+            type="password"
+            placeholder="AIza..."
+            style="width:100%;"
+            autocomplete="off"
+          />
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <label for="questionTextarea" style="display:block; font-size:0.9rem; margin-bottom:4px;">
+            Savolingizni yozing:
+          </label>
+          <textarea
+            id="questionTextarea"
+            rows="3"
+            placeholder="Masalan: Onlayn rejimda 3- va 4-oʻyinchi qanday ulanadi?"
+            style="width:100%;"
+          ></textarea>
+        </div>
+
+        <div class="controls-row">
+          <button id="submitQuestionBtn" class="btn-primary">📎 Savolni saqlash va Geminiʼdan soʻrash</button>
+          <button id="clearQuestionsBtn">🗑️ Savollarni tozalash</button>
+        </div>
+
+        <div id="questionsList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. OVOZLI E'LON (TTS) VA AUDIO EFFEKTLAR
+    // =========================================================================
+    let voiceEnabled = true;
+    let sfxEnabled = true;
+    let audioCtx = null;
+
+    function getAudioContext() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration = 0.14, type = "sine", delay = 0, gainVal = 0.14) {
+      if (!sfxEnabled) return;
+      const ctx = getAudioContext();
+      if (!ctx) return;
+
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    const SFX = {
+      roll() {
+        playTone(260, 0.08, "triangle", 0);
+        playTone(340, 0.08, "triangle", 0.07);
+        playTone(420, 0.10, "triangle", 0.14);
+      },
+      buy() {
+        playTone(523.25, 0.11, "sine", 0);
+        playTone(659.25, 0.11, "sine", 0.09);
+        playTone(783.99, 0.18, "sine", 0.18);
+      },
+      pay() {
+        playTone(310, 0.14, "sawtooth", 0, 0.09);
+        playTone(220, 0.18, "sawtooth", 0.12, 0.09);
+      },
+      jail() {
+        playTone(190, 0.22, "square", 0, 0.08);
+        playTone(150, 0.28, "square", 0.2, 0.08);
+      },
+      win() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          playTone(f, 0.18, "triangle", idx * 0.12, 0.15);
+        });
+      },
+      join() {
+        playTone(440, 0.10, "sine", 0);
+        playTone(660, 0.15, "sine", 0.09);
+      }
+    };
+
+    function speak(text, interrupt = true) {
+      const live = document.getElementById("liveAnnouncer");
+      if (live) {
+        live.textContent = "";
+        setTimeout(() => { live.textContent = text; }, 20);
+      }
+      if (!voiceEnabled) return;
+
+      if (window.AndroidTTS && typeof window.AndroidTTS.speak === "function") {
+        try {
+          window.AndroidTTS.speak(text);
+          return;
+        } catch (_) {}
+      }
+
+      if (!("speechSynthesis" in window)) return;
+      try {
+        if (interrupt) window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "uz-UZ";
+        utter.rate = 1.02;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 2. O'YIN MAYDONI VA QOIDALAR
+    // =========================================================================
+    const PLAYER_COLORS = ["#ef4444", "#3b82f6", "#22c55e", "#eab308", "#a855f7", "#ec4899"];
+    const BOT_NAMES = ["Bot Amir", "Bot Malika", "Bot Jasur", "Bot Madina", "Bot Sardor"];
+
+    const BASE_BOARD = [
+      { id: 0, name: "START (Boshlanish)", type: "start", color: "#22c55e" },
+      { id: 1, name: "Toshkent Markazi", type: "property", group: "brown", color: "#92400e", price: 120, rent: 20, houseCost: 80, houses: 0, owner: null, mortgaged: false },
+      { id: 2, name: "Jamiyat Xazinasi", type: "chest", color: "#38bdf8" },
+      { id: 3, name: "Samarqand Registon", type: "property", group: "brown", color: "#92400e", price: 140, rent: 25, houseCost: 80, houses: 0, owner: null, mortgaged: false },
+      { id: 4, name: "Daromad Soligʻi ($100)", type: "tax", color: "#f97316", amount: 100 },
+      { id: 5, name: "Afrosiyob Temiryoʻli", type: "railroad", color: "#64748b", price: 200, rent: 50, owner: null, mortgaged: false },
+      { id: 6, name: "Buxoro Ark", type: "property", group: "lightblue", color: "#0ea5e9", price: 180, rent: 35, houseCost: 100, houses: 0, owner: null, mortgaged: false },
+      { id: 7, name: "Imkoniyat Kartasi", type: "chance", color: "#eab308" },
+      { id: 8, name: "Xiva Ichan Qalʼa", type: "property", group: "lightblue", color: "#0ea5e9", price: 200, rent: 40, houseCost: 100, houses: 0, owner: null, mortgaged: false },
+      { id: 9, name: "Qamoq (Tashrif)", type: "jail", color: "#94a3b8" },
+      { id: 10, name: "Fargʻona Bogʻi", type: "property", group: "pink", color: "#ec4899", price: 240, rent: 50, houseCost: 120, houses: 0, owner: null, mortgaged: false },
+      { id: 11, name: "Milliy Elektr Tarmogʻi", type: "utility", color: "#a855f7", price: 150, rent: 30, owner: null, mortgaged: false },
+      { id: 12, name: "Andijon Bobur Bogʻi", type: "property", group: "pink", color: "#ec4899", price: 260, rent: 55, houseCost: 120, houses: 0, owner: null, mortgaged: false },
+      { id: 13, name: "Toshkent Ekspressi", type: "railroad", color: "#64748b", price: 200, rent: 50, owner: null, mortgaged: false },
+      { id: 14, name: "Nukus Savitskiy", type: "property", group: "red", color: "#ef4444", price: 300, rent: 70, houseCost: 150, houses: 0, owner: null, mortgaged: false },
+      { id: 15, name: "Jamiyat Xazinasi", type: "chest", color: "#38bdf8" },
+      { id: 16, name: "Termiz Fayoztepa", type: "property", group: "red", color: "#ef4444", price: 320, rent: 80, houseCost: 150, houses: 0, owner: null, mortgaged: false },
+      { id: 17, name: "Bepul Toʻxtash Joyi", type: "parking", color: "#10b981" },
+      { id: 18, name: "Navoiy Konchilik", type: "property", group: "green", color: "#22c55e", price: 360, rent: 95, houseCost: 180, houses: 0, owner: null, mortgaged: false },
+      { id: 19, name: "Imkoniyat Kartasi", type: "chance", color: "#eab308" },
+      { id: 20, name: "Jizzax Zomin", type: "property", group: "green", color: "#22c55e", price: 380, rent: 100, houseCost: 180, houses: 0, owner: null, mortgaged: false },
+      { id: 21, name: "Hashamat Soligʻi ($150)", type: "tax", color: "#f97316", amount: 150 },
+      { id: 22, name: "Qamoqqa Yuborish", type: "go_to_jail", color: "#dc2626" },
+      { id: 23, name: "Samarqand Siyob", type: "property", group: "darkblue", color: "#2563eb", price: 420, rent: 120, houseCost: 200, houses: 0, owner: null, mortgaged: false }
+    ];
+
+    const EXTRA_CITY_POOL = [
+      "Qoʻqon Xudoyorxon", "Margʻilon Atlas", "Urganch markazi", "Guliston shahri",
+      "Namangan Chorsu", "Shahrisabz Oqsaroy", "Zarafshon markazi", "Angren vodiysi"
+    ];
+
+    let state = {
+      mode: "offline", // offline | online_host | online_join
+      players: [],
+      board: [],
+      currentTurn: 0,
+      phase: "ROLL", // LOBBY | ROLL | ACTION | END_TURN | GAME_OVER
+      doublesCount: 0,
+      lastDice: [1, 1],
+      logs: []
+    };
+
+    let botTimer = null;
+
+    function logMsg(msg, announce = true) {
+      const time = new Date().toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      state.logs.unshift(`[${time}] ${msg}`);
+      if (state.logs.length > 120) state.logs.pop();
+      renderLogs();
+      if (announce) speak(msg, true);
+    }
+
+    function clearBotTimer() {
+      if (botTimer) {
+        clearTimeout(botTimer);
+        botTimer = null;
+      }
+    }
+
+    function initOfflineGame(botCount = 2) {
+      clearBotTimer();
+      state.mode = "offline";
+      const bots = Math.max(1, Math.min(5, Number(botCount) || 2));
+      const humanName = document.getElementById("playerNameInput").value.trim() || "Oʻyinchi 1";
+
+      state.board = JSON.parse(JSON.stringify(BASE_BOARD));
+      state.players = [
+        {
+          id: 0,
+          name: humanName,
+          isBot: false,
+          peerId: "local",
+          color: PLAYER_COLORS[0],
+          money: 1500,
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          bankrupt: false
+        }
+      ];
+
+      for (let i = 0; i < bots; i++) {
+        state.players.push({
+          id: i + 1,
+          name: BOT_NAMES[i % BOT_NAMES.length],
+          isBot: true,
+          peerId: `bot_${i + 1}`,
+          color: PLAYER_COLORS[(i + 1) % PLAYER_COLORS.length],
+          money: 1500,
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          bankrupt: false
+        });
+      }
+
+      state.currentTurn = 0;
+      state.phase = "ROLL";
+      state.doublesCount = 0;
+      state.lastDice = [1, 1];
+      state.logs = [];
+
+      renderAll();
+      logMsg(
+        `Offlayn oʻyin boshlandi! Siz (${humanName}) va ${bots} ta bot (jami ${state.players.length} oʻyinchi). Sizning navbatingiz, zar tashlang.`
+      );
+    }
+
+    function addBotMidGame() {
+      if (state.mode !== "offline") {
+        logMsg("Botlarni faqat offlayn rejimda qoʻshish mumkin.");
+        return;
+      }
+      if (state.players.length >= 6) {
+        logMsg("Maksimal 6 nafar oʻyinchi boʻlishi mumkin.");
+        return;
+      }
+      const nextIdx = state.players.length;
+      const botName = BOT_NAMES[(nextIdx - 1) % BOT_NAMES.length];
+      state.players.push({
+        id: nextIdx,
+        name: botName,
+        isBot: true,
+        peerId: `bot_${nextIdx}`,
+        color: PLAYER_COLORS[nextIdx % PLAYER_COLORS.length],
+        money: 1500,
+        position: 0,
+        inJail: false,
+        jailTurns: 0,
+        bankrupt: false
+      });
+      SFX.join();
+      renderAll();
+      logMsg(`${botName} oʻyinga qoʻshildi! Jami oʻyinchilar soni: ${state.players.length}.`);
+    }
+
+    function currentPlayer() {
+      return state.players[state.currentTurn];
+    }
+
+    function activePlayers() {
+      return state.players.filter((p) => !p.bankrupt);
+    }
+
+    function isMyTurn() {
+      const p = currentPlayer();
+      if (!p || p.bankrupt) return false;
+      if (state.mode === "offline") return !p.isBot;
+      if (state.mode === "online_host") return p.peerId === myPeerId;
+      if (state.mode === "online_join") return p.peerId === myPeerId;
+      return false;
+    }
+
+    function checkWinner() {
+      const alive = activePlayers();
+      if (alive.length === 1 && state.players.length >= 2) {
+        state.phase = "GAME_OVER";
+        clearBotTimer();
+        SFX.win();
+        logMsg(`Tabriklaymiz! ${alive[0].name} gʻolib boʻldi!`);
+        syncOnlineState();
+        updateControls();
+        return true;
+      }
+      return false;
+    }
+
+    function handleBankruptcy(player, creditor = null) {
+      player.bankrupt = true;
+      player.money = 0;
+      state.board.forEach((tile) => {
+        if (tile.owner === player.id) {
+          tile.owner = creditor ? creditor.id : null;
+          tile.houses = 0;
+          tile.mortgaged = false;
+        }
+      });
+      SFX.jail();
+      logMsg(`${player.name} bankrot boʻldi va oʻyindan chiqdi!`);
+      checkWinner();
+    }
+
+    function payMoney(player, amount, creditor = null, reason = "") {
+      if (amount <= 0) return;
+      if (player.money >= amount) {
+        player.money -= amount;
+        if (creditor && !creditor.bankrupt) {
+          creditor.money += amount;
+        }
+        SFX.pay();
+        if (reason) logMsg(`${player.name} ${reason} uchun ${amount} dollar toʻladi.`);
+      } else {
+        const paid = player.money;
+        if (creditor && !creditor.bankrupt) creditor.money += paid;
+        logMsg(`${player.name} ${amount} dollar toʻlay olmadi (${paid} dollar berdi).`);
+        handleBankruptcy(player, creditor);
+      }
+    }
+
+    function sendToJail(player) {
+      player.position = 9;
+      player.inJail = true;
+      player.jailTurns = 0;
+      state.phase = "END_TURN";
+      SFX.jail();
+      logMsg(`${player.name} Qamoq katagiga yuborildi! Yurish tugadi.`);
+    }
+
+    function calculateRent(tile, diceSum) {
+      if (tile.mortgaged || tile.owner === null) return 0;
+      const ownerId = tile.owner;
+
+      if (tile.type === "railroad") {
+        const rrCount = state.board.filter((t) => t.type === "railroad" && t.owner === ownerId && !t.mortgaged).length;
+        return 50 * Math.pow(2, Math.max(0, rrCount - 1));
+      }
+
+      if (tile.type === "utility") {
+        const utilCount = state.board.filter((t) => t.type === "utility" && t.owner === ownerId && !t.mortgaged).length;
+        return (utilCount >= 2 ? 10 : 4) * diceSum;
+      }
+
+      const groupTiles = state.board.filter((t) => t.type === "property" && t.group === tile.group);
+      const ownsFullGroup = groupTiles.every((t) => t.owner === ownerId && !t.mortgaged);
+      let rent = tile.rent + (tile.houses || 0) * Math.round(tile.rent * 0.85);
+      if (ownsFullGroup && (tile.houses || 0) === 0) {
+        rent *= 2;
+      }
+      return rent;
+    }
+
+    function drawCard(deckType, player) {
+      const chanceCards = [
+        () => {
+          player.money += 150;
+          logMsg(`Imkoniyat: Bankdan dividend! ${player.name} 150 dollar oldi.`);
+        },
+        () => {
+          payMoney(player, 100, null, "Imkoniyat jarimasi");
+        },
+        () => {
+          player.position = 0;
+          player.money += 200;
+          logMsg(`Imkoniyat: START katagiga oʻtdi va 200 dollar mukofot oldi.`);
+        },
+        () => {
+          sendToJail(player);
+        }
+      ];
+
+      const chestCards = [
+        () => {
+          player.money += 200;
+          logMsg(`Jamiyat xazinasi: Xato hisob-kitob foydasiga ${player.name} 200 dollar oldi.`);
+        },
+        () => {
+          payMoney(player, 75, null, "shifoxona/xizmat toʻlovi");
+        },
+        () => {
+          const others = activePlayers().filter((p) => p.id !== player.id);
+          others.forEach((o) => {
+            if (o.money >= 25) {
+              o.money -= 25;
+              player.money += 25;
+            }
+          });
+          logMsg(`Jamiyat xazinasi: Har bir oʻyinchidan 25 dollardan yigʻildi.`);
+        },
+        () => {
+          player.money += 100;
+          logMsg(`Jamiyat xazinasi: ${player.name} 100 dollar mukofot oldi.`);
+        }
+      ];
+
+      const pool = deckType === "chance" ? chanceCards : chestCards;
+      const fn = pool[Math.floor(Math.random() * pool.length)];
+      fn();
+    }
+
+    function resolveTile(player, diceSum) {
+      const tile = state.board[player.position];
+      state.phase = "ACTION";
+
+      if (tile.type === "start" || tile.type === "jail" || tile.type === "parking") {
+        logMsg(`${player.name} "${tile.name}" katagiga tushdi.`);
+        state.phase = "END_TURN";
+        return;
+      }
+
+      if (tile.type === "go_to_jail") {
+        sendToJail(player);
+        return;
+      }
+
+      if (tile.type === "tax") {
+        payMoney(player, tile.amount, null, tile.name);
+        if (!player.bankrupt) state.phase = "END_TURN";
+        return;
+      }
+
+      if (tile.type === "chance" || tile.type === "chest") {
+        drawCard(tile.type, player);
+        if (!player.bankrupt && state.phase !== "END_TURN") {
+          state.phase = "END_TURN";
+        }
+        return;
+      }
+
+      if (tile.owner === null) {
+        logMsg(
+          `${player.name} "${tile.name}" katagiga tushdi. Narxi ${tile.price} dollar.`
+        );
+      } else if (tile.owner === player.id) {
+        logMsg(`${player.name} oʻz mulki "${tile.name}" ustida turibdi.`);
+        state.phase = "END_TURN";
+      } else {
+        const owner = state.players[tile.owner];
+        if (owner && !owner.bankrupt) {
+          const rent = calculateRent(tile, diceSum);
+          logMsg(`${player.name} ${owner.name}ga tegishli "${tile.name}" katagiga tushdi. Ijara: ${rent} dollar.`);
+          payMoney(player, rent, owner, `"${tile.name}" ijarasi`);
+        }
+        if (!player.bankrupt) state.phase = "END_TURN";
+      }
+    }
+
+    // =========================================================================
+    // 3. HARAKATLAR (HOST YOKI LOCAL BAJARADI, CLIENT HOSTGA YUBORADI)
+    // =========================================================================
+    function dispatchAction(actionType) {
+      if (state.mode === "online_join") {
+        sendToHost({ type: "ACTION", action: actionType, senderPeerId: myPeerId });
+        return;
+      }
+      executeGameAction(actionType, myPeerId);
+    }
+
+    function executeGameAction(actionType, actorPeerId) {
+      const p = currentPlayer();
+      if (!p || p.bankrupt) return;
+
+      // Onlayn rejimda faqat navbati kelgan o'yinchi harakat qila oladi
+      if (state.mode === "online_host" && p.peerId !== actorPeerId) return;
+      if (state.mode === "offline" && p.isBot && actorPeerId !== p.peerId) return;
+
+      if (actionType === "ROLL") performRollDice();
+      else if (actionType === "BUY") performBuyProperty();
+      else if (actionType === "BUILD") performBuildHouse();
+      else if (actionType === "MORTGAGE") performToggleMortgage();
+      else if (actionType === "JAIL_FINE") performPayJailFine();
+      else if (actionType === "END_TURN") performEndTurn();
+
+      syncOnlineState();
+    }
+
+    function performRollDice() {
+      if (state.phase !== "ROLL") return;
+      const player = currentPlayer();
+      if (!player || player.bankrupt) return;
+
+      SFX.roll();
+      const d1 = Math.floor(Math.random() * 6) + 1;
+      const d2 = Math.floor(Math.random() * 6) + 1;
+      const sum = d1 + d2;
+      const isDouble = d1 === d2;
+      state.lastDice = [d1, d2];
+      document.getElementById("diceResult").textContent =
+        `Zarlar: ${d1} + ${d2} = ${sum}${isDouble ? " (Qoʻsh zar!)" : ""}`;
+
+      if (player.inJail) {
+        if (isDouble) {
+          player.inJail = false;
+          player.jailTurns = 0;
+          state.doublesCount = 0;
+          logMsg(`${player.name} qoʻsh zar (${d1} va ${d2}) tashlab qamoqdan chiqdi!`);
+          movePlayer(player, sum, false);
+        } else {
+          player.jailTurns += 1;
+          if (player.jailTurns >= 3) {
+            player.inJail = false;
+            player.jailTurns = 0;
+            payMoney(player, 50, null, "3-urinishda qamoqdan chiqish jarimasi");
+            if (!player.bankrupt) movePlayer(player, sum, false);
+          } else {
+            logMsg(`${player.name} qamoqda qoldi (${player.jailTurns}/3 urinish). Zar: ${d1} va ${d2}.`);
+            state.phase = "END_TURN";
+          }
+        }
+        renderAll();
+        return;
+      }
+
+      if (isDouble) {
+        state.doublesCount += 1;
+        if (state.doublesCount >= 3) {
+          logMsg(`${player.name} ketma-ket 3 marta qoʻsh zar tashladi — Qamoqqa yuborildi!`);
+          state.doublesCount = 0;
+          sendToJail(player);
+          renderAll();
+          return;
+        }
+      } else {
+        state.doublesCount = 0;
+      }
+
+      movePlayer(player, sum, isDouble);
+      renderAll();
+    }
+
+    function movePlayer(player, steps, isDouble) {
+      const oldPos = player.position;
+      const totalTiles = state.board.length;
+      const newPos = (oldPos + steps) % totalTiles;
+      if (oldPos + steps >= totalTiles) {
+        player.money += 200;
+        logMsg(`${player.name} START katagidan oʻtib 200 dollar oldi!`);
+      }
+      player.position = newPos;
+      const tile = state.board[newPos];
+      logMsg(`${player.name} ${steps} katak yurib "${tile.name}" (${newPos}-katak)ga keldi.`);
+      resolveTile(player, steps);
+      if (isDouble && state.phase === "END_TURN" && !player.inJail && !player.bankrupt) {
+        state.phase = "ROLL";
+        logMsg(`Qoʻsh zar sabab ${player.name} yana bir marta zar tashlaydi!`);
+      }
+    }
+
+    function performBuyProperty() {
+      const player = currentPlayer();
+      const tile = state.board[player.position];
+      if (!tile || !["property", "railroad", "utility"].includes(tile.type)) return;
+      if (tile.owner !== null || player.money < tile.price) return;
+
+      player.money -= tile.price;
+      tile.owner = player.id;
+      tile.mortgaged = false;
+      SFX.buy();
+      state.phase = "END_TURN";
+      logMsg(`${player.name} "${tile.name}"ni ${tile.price} dollarga sotib oldi! Qolgan mablagʻ: ${player.money} dollar.`);
+      renderAll();
+    }
+
+    function performBuildHouse() {
+      const player = currentPlayer();
+      const candidates = [state.board[player.position], ...state.board].filter(
+        (t) => t && t.type === "property" && t.owner === player.id && !t.mortgaged && (t.houses || 0) < 4
+      );
+      const target = candidates[0];
+      if (!target || player.money < target.houseCost) return;
+
+      player.money -= target.houseCost;
+      target.houses = (target.houses || 0) + 1;
+      SFX.buy();
+      logMsg(`${player.name} "${target.name}"ga uy qurdi! Uylar soni: ${target.houses}.`);
+      renderAll();
+    }
+
+    function performToggleMortgage() {
+      const player = currentPlayer();
+      const owned = state.board.filter((t) => t.owner === player.id && (t.houses || 0) === 0);
+      if (!owned.length) return;
+      const target = owned.includes(state.board[player.position]) ? state.board[player.position] : owned[0];
+      const halfVal = Math.round(target.price / 2);
+      if (!target.mortgaged) {
+        target.mortgaged = true;
+        player.money += halfVal;
+        SFX.pay();
+        logMsg(`${player.name} "${target.name}"ni garovga qoʻyib ${halfVal} dollar oldi.`);
+      } else {
+        const redeemCost = Math.round(halfVal * 1.1);
+        if (player.money < redeemCost) return;
+        player.money -= redeemCost;
+        target.mortgaged = false;
+        SFX.buy();
+        logMsg(`${player.name} "${target.name}"ni ${redeemCost} dollarga garovdan chiqardi.`);
+      }
+      renderAll();
+    }
+
+    function performPayJailFine() {
+      const player = currentPlayer();
+      if (!player.inJail || player.money < 50) return;
+      payMoney(player, 50, null, "qamoqdan chiqish jarimasi");
+      if (!player.bankrupt) {
+        player.inJail = false;
+        player.jailTurns = 0;
+        state.phase = "ROLL";
+        logMsg(`${player.name} jarima toʻlab qamoqdan chiqdi. Endi zar tashlang.`);
+      }
+      renderAll();
+    }
+
+    function performEndTurn() {
+      if (state.phase === "GAME_OVER" || state.phase === "LOBBY") return;
+      if (checkWinner()) return;
+
+      const total = state.players.length;
+      let next = (state.currentTurn + 1) % total;
+      let guard = 0;
+      while (state.players[next].bankrupt && guard < total) {
+        next = (next + 1) % total;
+        guard++;
+      }
+      state.currentTurn = next;
+      state.phase = "ROLL";
+      state.doublesCount = 0;
+      const p = currentPlayer();
+      logMsg(`Navbat ${p.name}ga oʻtdi (Mablagʻ: ${p.money} dollar).`);
+      renderAll();
+      scheduleBotIfNeeded();
+    }
+
+    // =========================================================================
+    // 4. AQLLI BOT MANTIQI (OFFLAYN REJIM UCHUN)
+    // =========================================================================
+    function scheduleBotIfNeeded() {
+      clearBotTimer();
+      if (state.mode !== "offline" || state.phase === "GAME_OVER") return;
+      const bot = currentPlayer();
+      if (!bot || !bot.isBot || bot.bankrupt) return;
+
+      botTimer = setTimeout(() => {
+        if (state.phase === "ROLL") {
+          if (bot.inJail && bot.money >= 250) {
+            performPayJailFine();
+          }
+          performRollDice();
+          scheduleBotIfNeeded();
+        } else if (state.phase === "ACTION") {
+          const tile = state.board[bot.position];
+          if (tile && tile.owner === null && bot.money >= tile.price + 120) {
+            performBuyProperty();
+          } else {
+            state.phase = "END_TURN";
+            renderAll();
+          }
+          scheduleBotIfNeeded();
+        } else if (state.phase === "END_TURN") {
+          // Botda ortiqcha pul bo'lsa uy quradi
+          const buildable = state.board.find(
+            (t) => t.type === "property" && t.owner === bot.id && !t.mortgaged && (t.houses || 0) < 3 && bot.money >= t.houseCost + 250
+          );
+          if (buildable) {
+            performBuildHouse();
+          }
+          performEndTurn();
+        }
+      }, 1350);
+    }
+
+    // =========================================================================
+    // 5. ONLAYN SERVER + KOD + JONLI MIKROFON (WebRTC / PeerJS)
+    // =========================================================================
+    let peer = null;
+    let myPeerId = "local";
+    let hostConnection = null; // Client -> Host ulanishi
+    let clientConnections = []; // Host -> Barcha ulangan clientlar (2, 3, 4, 5, 6-o'yinchilar)
+    let localAudioStream = null;
+    let micEnabled = false;
+    let activeMediaCalls = [];
+
+    function sanitizeRoomId(serverAddr, code) {
+      const cleanServer = (serverAddr || "nvdaremote.com").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+      const cleanCode = (code || "1234").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+      return `monopoliya_${cleanServer}_${cleanCode}`;
+    }
+
+    function updateOnlineStatus(msg, speakIt = true) {
+      document.getElementById("onlineStatusBox").textContent = msg;
+      logMsg(msg, speakIt);
+    }
+
+    function destroyPeer() {
+      if (hostConnection) {
+        try { hostConnection.close(); } catch (_) {}
+        hostConnection = null;
+      }
+      clientConnections.forEach((c) => { try { c.close(); } catch (_) {} });
+      clientConnections = [];
+      activeMediaCalls.forEach((call) => { try { call.close(); } catch (_) {} });
+      activeMediaCalls = [];
+      if (peer) {
+        try { peer.destroy(); } catch (_) {}
+        peer = null;
+      }
+    }
+
+    // TASHKILOTCHI (HOST): Server va kodni kiritib xona ochadi
+    function createOnlineRoom() {
+      if (typeof Peer === "undefined") {
+        updateOnlineStatus("Internet aloqasi yoki PeerJS kutubxonasi yuklanmadi.");
+        return;
+      }
+      clearBotTimer();
+      destroyPeer();
+
+      const serverAddr = document.getElementById("serverAddressInput").value.trim() || "nvdaremote.com";
+      const code = document.getElementById("roomCodeInput").value.trim();
+      if (!code) {
+        updateOnlineStatus("Iltimos, avval xona kodini kiriting (masalan: 7744).");
+        document.getElementById("roomCodeInput").focus();
+        return;
+      }
+
+      const roomPeerId = sanitizeRoomId(serverAddr, code);
+      const hostName = document.getElementById("playerNameInput").value.trim() || "Tashkilotchi";
+
+      state.mode = "online_host";
+      state.board = JSON.parse(JSON.stringify(BASE_BOARD));
+      state.players = [];
+      state.phase = "LOBBY";
+      state.logs = [];
+
+      updateOnlineStatus(`"${serverAddr}" serveriga "${code}" kodi bilan ulanilmoqda...`);
+
+      peer = new Peer(roomPeerId);
+
+      peer.on("open", (id) => {
+        myPeerId = id;
+        state.players = [
+          {
+            id: 0,
+            name: hostName,
+            isBot: false,
+            peerId: myPeerId,
+            color: PLAYER_COLORS[0],
+            money: 1500,
+            position: 0,
+            inJail: false,
+            jailTurns: 0,
+            bankrupt: false
+          }
+        ];
+        SFX.join();
+        renderAll();
+        updateOnlineStatus(
+          `Xona ochildi! Server: ${serverAddr}, Kod: ${code}. Boshqa oʻyinchilar (2-, 3-, 4- va hokazo) shu server va kod bilan ulanishlari mumkin.`
+        );
+      });
+
+      peer.on("connection", (conn) => {
+        conn.on("open", () => {
+          clientConnections.push(conn);
+        });
+
+        conn.on("data", (data) => {
+          if (!data || typeof data !== "object") return;
+
+          if (data.type === "JOIN") {
+            if (state.players.length >= 6) {
+              conn.send({ type: "ERROR", message: "Xona toʻlgan (maksimal 6 oʻyinchi)." });
+              return;
+            }
+            const exists = state.players.some((p) => p.peerId === conn.peer);
+            if (!exists) {
+              const newIdx = state.players.length;
+              const guestName = (data.name || `Oʻyinchi ${newIdx + 1}`).slice(0, 24);
+              state.players.push({
+                id: newIdx,
+                name: guestName,
+                isBot: false,
+                peerId: conn.peer,
+                color: PLAYER_COLORS[newIdx % PLAYER_COLORS.length],
+                money: 1500,
+                position: 0,
+                inJail: false,
+                jailTurns: 0,
+                bankrupt: false
+              });
+              SFX.join();
+              logMsg(`${guestName} (${newIdx + 1}-oʻyinchi) serverga ulandi!`);
+              renderAll();
+              syncOnlineState();
+
+              // Agar tashkilotchining mikrofoni yoqilgan bo'lsa, yangi o'yinchiga ham ovoz uzatish
+              if (micEnabled && localAudioStream) {
+                callPeerAudio(conn.peer);
+              }
+            }
+          } else if (data.type === "ACTION") {
+            executeGameAction(data.action, data.senderPeerId || conn.peer);
+          }
+        });
+
+        conn.on("close", () => {
+          clientConnections = clientConnections.filter((c) => c.peer !== conn.peer);
+          const leftPlayer = state.players.find((p) => p.peerId === conn.peer);
+          if (leftPlayer) {
+            logMsg(`${leftPlayer.name} tarmoqdan uzildi.`);
+            syncOnlineState();
+          }
+        });
+      });
+
+      peer.on("call", (call) => {
+        call.answer(localAudioStream || undefined);
+        attachRemoteAudio(call);
+      });
+
+      peer.on("error", (err) => {
+        updateOnlineStatus(`Server ulanish xatosi: ${err.type || err.message}. Boshqa kod sinab koʻring.`);
+      });
+    }
+
+    // QATNASHCHI (CLIENT): Tashkilotchi kiritgan server va kod orqali ulanadi (2, 3, 4-o'yinchi...)
+    function joinOnlineRoom() {
+      if (typeof Peer === "undefined") {
+        updateOnlineStatus("Internet aloqasi yoki PeerJS kutubxonasi yuklanmadi.");
+        return;
+      }
+      clearBotTimer();
+      destroyPeer();
+
+      const serverAddr = document.getElementById("serverAddressInput").value.trim() || "nvdaremote.com";
+      const code = document.getElementById("roomCodeInput").value.trim();
+      if (!code) {
+        updateOnlineStatus("Ulanish uchun tashkilotchi bergan kodni kiriting.");
+        document.getElementById("roomCodeInput").focus();
+        return;
+      }
+
+      const hostPeerId = sanitizeRoomId(serverAddr, code);
+      const guestName = document.getElementById("playerNameInput").value.trim() || "Mehmon oʻyinchi";
+
+      state.mode = "online_join";
+      state.phase = "LOBBY";
+      updateOnlineStatus(`"${serverAddr}" serveridagi "${code}" xonasiga ulanilmoqda...`);
+
+      peer = new Peer();
+
+      peer.on("open", (id) => {
+        myPeerId = id;
+        hostConnection = peer.connect(hostPeerId, { reliable: true });
+
+        hostConnection.on("open", () => {
+          SFX.join();
+          hostConnection.send({ type: "JOIN", name: guestName });
+          updateOnlineStatus(`Muvaffaqiyatli ulandingiz! Tashkilotchi oʻyinni boshlashini kuting.`);
+        });
+
+        hostConnection.on("data", (data) => {
+          if (!data || typeof data !== "object") return;
+          if (data.type === "STATE_SYNC") {
+            const prevLastLog = state.logs[0];
+            state.board = data.state.board;
+            state.players = data.state.players;
+            state.currentTurn = data.state.currentTurn;
+            state.phase = data.state.phase;
+            state.lastDice = data.state.lastDice;
+            state.logs = data.state.logs || [];
+            document.getElementById("diceResult").textContent =
+              `Zarlar: ${state.lastDice[0]} + ${state.lastDice[1]} = ${state.lastDice[0] + state.lastDice[1]}`;
+            renderAll();
+            if (state.logs[0] && state.logs[0] !== prevLastLog) {
+              speak(state.logs[0], true);
+            }
+          } else if (data.type === "ERROR") {
+            updateOnlineStatus(`Xatolik: ${data.message}`);
+          }
+        });
+
+        hostConnection.on("close", () => {
+          updateOnlineStatus("Tashkilotchi serveri bilan aloqa uzildi.");
+        });
+      });
+
+      peer.on("call", (call) => {
+        call.answer(localAudioStream || undefined);
+        attachRemoteAudio(call);
+      });
+
+      peer.on("error", (err) => {
+        updateOnlineStatus(`Ulanishda xatolik: ${err.type || err.message}. Server manzili va kodni tekshiring.`);
+      });
+    }
+
+    function startOnlineMatch() {
+      if (state.mode !== "online_host") return;
+      if (state.players.length < 2) {
+        updateOnlineStatus("Onlayn oʻyinni boshlash uchun kamida 2 kishi ulanishi kerak.");
+        return;
+      }
+      state.currentTurn = 0;
+      state.phase = "ROLL";
+      state.doublesCount = 0;
+      renderAll();
+      logMsg(`Onlayn Monopoliya oʻyini ${state.players.length} nafar oʻyinchi bilan boshlandi! Navbat ${state.players[0].name}da.`);
+      syncOnlineState();
+    }
+
+    function syncOnlineState() {
+      if (state.mode !== "online_host") return;
+      const payload = {
+        type: "STATE_SYNC",
+        state: {
+          board: state.board,
+          players: state.players,
+          currentTurn: state.currentTurn,
+          phase: state.phase,
+          lastDice: state.lastDice,
+          logs: state.logs
+        }
+      };
+      clientConnections.forEach((conn) => {
+        if (conn.open) {
+          try { conn.send(payload); } catch (_) {}
+        }
+      });
+    }
+
+    // JONLI MIKROFON (OVOZLI SUHBAT)
+    function attachRemoteAudio(call) {
+      activeMediaCalls.push(call);
+      call.on("stream", (remoteStream) => {
+        let audioEl = document.getElementById(`audio_${call.peer}`);
+        if (!audioEl) {
+          audioEl = document.createElement("audio");
+          audioEl.id = `audio_${call.peer}`;
+          audioEl.autoplay = true;
+          document.getElementById("remoteAudiosContainer").appendChild(audioEl);
+        }
+        audioEl.srcObject = remoteStream;
+      });
+    }
+
+    function callPeerAudio(targetPeerId) {
+      if (!peer || !localAudioStream || !targetPeerId || targetPeerId === myPeerId) return;
+      try {
+        const call = peer.call(targetPeerId, localAudioStream);
+        if (call) attachRemoteAudio(call);
+      } catch (_) {}
+    }
+
+    async function toggleMicrophone() {
+      const btn = document.getElementById("toggleMicBtn");
+
+      if (!micEnabled) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          logMsg("Qurilmada mikrofon qoʻllab-quvvatlanmaydi.");
+          return;
+        }
+        try {
+          localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          micEnabled = true;
+          btn.setAttribute("aria-pressed", "true");
+          btn.textContent = "🎙️ Mikrofon: YONI (M)";
+          logMsg("Mikrofon yoqildi. Endi onlayn oʻyinchilar bilan jonli suhbatlashishingiz mumkin.");
+
+          // Barcha ulangan o'yinchilarga ovoz uzatish
+          state.players.forEach((p) => {
+            if (!p.isBot && p.peerId && p.peerId !== myPeerId && p.peerId !== "local") {
+              callPeerAudio(p.peerId);
+            }
+          });
+        } catch (err) {
+          logMsg(`Mikrofonga ruxsat berilmadi: ${err.message}`);
+        }
+      } else {
+        if (localAudioStream) {
+          localAudioStream.getTracks().forEach((t) => t.stop());
+          localAudioStream = null;
+        }
+        micEnabled = false;
+        btn.setAttribute("aria-pressed", "false");
+        btn.textContent = "🎙️ Mikrofon: OʻCHIQ (M)";
+        logMsg("Mikrofon oʻchirildi.");
+      }
+    }
+
+    // =========================================================================
+    // 6. INTERNETDAN MAYDON BOYITISH VA GEMINI API SAVOL-JAVOB
+    // =========================================================================
+    async function enrichBoardFromInternet() {
+      logMsg("Internetdan qoʻshimcha shahar/resurs maʼlumotlari yuklanmoqda...", true);
+      let extraNames = [...EXTRA_CITY_POOL];
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const resp = await fetch("https://restcountries.com/v3.1/region/asia?fields=name,capital", {
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (resp.ok) {
+          const data = await resp.json();
+          const capitals = data
+            .map((item) => item.capital && item.capital[0])
+            .filter(Boolean)
+            .slice(0, 10);
+          if (capitals.length > 0) {
+            extraNames = [...capitals.map((c) => `${c} Markazi`), ...extraNames];
+          }
+        }
+      } catch (_) {}
+
+      let updatedCount = 0;
+      state.board.forEach((tile, idx) => {
+        if (tile.type === "property" && tile.owner === null && idx % 2 === 1) {
+          const candidate = extraNames[updatedCount % extraNames.length];
+          tile.name = `${candidate} (Boyitilgan)`;
+          tile.price += 20;
+          tile.rent += 5;
+          updatedCount++;
+        }
+      });
+
+      renderAll();
+      syncOnlineState();
+      logMsg(`Maydon boyitildi! ${updatedCount} ta boʻsh mulk katagi yangilandi.`);
+    }
+
+    const STORAGE_KEY_QA = "monopoly_questions_v2";
+    const STORAGE_KEY_API = "monopoly_gemini_key_v1";
+
+    function loadSavedQuestions() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY_QA) || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveQuestions(list) {
+      localStorage.setItem(STORAGE_KEY_QA, JSON.stringify(list));
+    }
+
+    function renderQuestions() {
+      const container = document.getElementById("questionsList");
+      const list = loadSavedQuestions();
+      if (!list.length) {
+        container.innerHTML = `<p style="font-size:0.9rem; color:var(--muted); margin-top:8px;">Hali savollar qoldirilmagan.</p>`;
+        return;
+      }
+      container.innerHTML = list
+        .map(
+          (item) => `
+          <div class="qa-item">
+            <div><strong>❓ Savol:</strong> ${escapeHtml(item.question)}</div>
+            <div style="margin-top:4px; color:#bbf7d0;"><strong>🤖 Javob:</strong> ${escapeHtml(item.answer || "Javob kutilmoqda...")}</div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    async function askGemini(promptText, apiKey) {
+      const systemContext =
+        "Sen Monopoliya v2.0 oʻyini yordamchisisan. Oʻyinda Offlayn rejim (1-5 ta aqlli bot bilan) va Onlayn rejim (NVDA Remote server manzili + xona kodi orqali 2-6 oʻyinchi ulanishi hamda jonli mikrofon suhbati) mavjud. Javoblarni oʻzbek tilida, qisqa va tushunarli ber.";
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`;
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `${systemContext}\n\nSavol: ${promptText}` }] }]
+        })
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`API xatosi (${res.status}): ${errText.slice(0, 120)}`);
+      }
+
+      const data = await res.json();
+      return (
+        data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") ||
+        "Javob matni boʻsh qaytdi."
+      ).trim();
+    }
+
+    async function handleSubmitQuestion() {
+      const keyInput = document.getElementById("geminiKeyInput");
+      const qInput = document.getElementById("questionTextarea");
+      const apiKey = keyInput.value.trim();
+      const question = qInput.value.trim();
+
+      if (apiKey) localStorage.setItem(STORAGE_KEY_API, apiKey);
+      if (!question) {
+        logMsg("Avval savolingizni kiriting.", true);
+        qInput.focus();
+        return;
+      }
+
+      const list = loadSavedQuestions();
+      let answer = "Savolingiz saqlandi. Javob olish uchun Gemini API kalitini kiriting.";
+
+      if (apiKey) {
+        answer = "Geminiʼdan javob olinmoqda...";
+        list.unshift({ question, answer, time: Date.now() });
+        saveQuestions(list);
+        renderQuestions();
+        logMsg("Savolingiz Geminiʼga yuborildi...", true);
+
+        try {
+          answer = await askGemini(question, apiKey);
+        } catch (err) {
+          answer = `Gemini javob bera olmadi: ${err.message}. Savolingiz saqlab qoʻyildi.`;
+        }
+        list[0].answer = answer;
+        saveQuestions(list);
+        renderQuestions();
+        logMsg(`Javob tayyor: ${answer.slice(0, 120)}`, true);
+      } else {
+        list.unshift({ question, answer, time: Date.now() });
+        saveQuestions(list);
+        renderQuestions();
+        logMsg("Savolingiz saqlandi.", true);
+      }
+      qInput.value = "";
+    }
+
+    // =========================================================================
+    // 7. INTERFEYSNI CHIZISH (RENDER)
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderPlayers() {
+      const container = document.getElementById("playersContainer");
+      container.innerHTML = state.players
+        .map((p, idx) => {
+          const ownedCount = state.board.filter((t) => t.owner === p.id).length;
+          const isTurn = idx === state.currentTurn && !p.bankrupt && state.phase !== "LOBBY";
+          const tileName = state.board[p.position]?.name || "";
+          const badgeHtml = p.isBot
+            ? `<span class="badge badge-bot">BOT</span>`
+            : state.mode.startsWith("online")
+            ? `<span class="badge badge-online">ONLAYN</span>`
+            : `<span class="badge">SIZ</span>`;
+
+          return `
+            <div class="player-box ${isTurn ? "active" : ""} ${p.bankrupt ? "bankrupt" : ""}">
+              <div>
+                <span class="token-dot" style="background:${p.color};"></span>
+                <strong>${escapeHtml(p.name)}</strong> ${badgeHtml}
+              </div>
+              <div>Mablagʻ: <strong>$${p.money}</strong></div>
+              <div>Katak: ${p.position} — ${escapeHtml(tileName)}</div>
+              <div>Mulklar: ${ownedCount} ta | ${
+                p.bankrupt ? "Bankrot" : p.inJail ? `Qamoqda (${p.jailTurns}/3)` : isTurn ? "Navbatda" : "Kutmoqda"
+              }</div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderBoard() {
+      const container = document.getElementById("boardContainer");
+      const activePos = currentPlayer()?.position;
+      container.innerHTML = state.board
+        .map((tile) => {
+          const tokensHere = state.players.filter((p) => !p.bankrupt && p.position === tile.id);
+          const ownerObj = tile.owner !== null ? state.players[tile.owner] : null;
+          const isCurrent = tile.id === activePos;
+
+          let extraInfo = "";
+          if (["property", "railroad", "utility"].includes(tile.type)) {
+            extraInfo = `Narx: $${tile.price} | Ijara: $${calculateRent(tile, 7)}`;
+            if (tile.houses) extraInfo += ` | Uy: ${tile.houses}`;
+            if (tile.mortgaged) extraInfo += ` | [GAROV]`;
+            extraInfo += `<br/>Ega: ${ownerObj ? escapeHtml(ownerObj.name) : "Boʻsh"}`;
+          } else if (tile.type === "tax") {
+            extraInfo = `Soligʻ: $${tile.amount}`;
+          } else {
+            extraInfo = `Maxsus katak`;
+          }
+
+          const dotsHtml = tokensHere
+            .map((p) => `<span class="token-dot" title="${escapeHtml(p.name)}" style="background:${p.color};"></span>`)
+            .join("");
+
+          return `
+            <div class="tile ${isCurrent ? "current-pos" : ""}">
+              <div class="color-bar" style="background:${tile.color || "#64748b"};"></div>
+              <div><strong>#${tile.id} ${escapeHtml(tile.name)}</strong></div>
+              <div style="font-size:0.84rem; color:var(--muted); margin-top:4px;">${extraInfo}</div>
+              <div style="margin-top:6px; min-height:18px;">${dotsHtml}</div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderLogs() {
+      const box = document.getElementById("logContainer");
+      box.innerHTML = state.logs.map((l) => `<div class="log-item">${escapeHtml(l)}</div>`).join("");
+    }
+
+    function updateControls() {
+      const p = currentPlayer();
+      const tile = p ? state.board[p.position] : null;
+      const myTurn = isMyTurn();
+
+      const canBuy =
+        myTurn &&
+        state.phase === "ACTION" &&
+        tile &&
+        ["property", "railroad", "utility"].includes(tile.type) &&
+        tile.owner === null &&
+        p.money >= tile.price;
+
+      const hasBuildable =
+        myTurn &&
+        state.phase !== "GAME_OVER" &&
+        state.phase !== "LOBBY" &&
+        state.board.some((t) => t.type === "property" && t.owner === p.id && !t.mortgaged && (t.houses || 0) < 4);
+
+      const hasMortgageable =
+        myTurn &&
+        state.phase !== "GAME_OVER" &&
+        state.phase !== "LOBBY" &&
+        state.board.some((t) => t.owner === p.id && (t.houses || 0) === 0);
+
+      document.getElementById("rollDiceBtn").disabled = !myTurn || state.phase !== "ROLL";
+      document.getElementById("buyPropBtn").disabled = !canBuy;
+      document.getElementById("buildHouseBtn").disabled = !hasBuildable;
+      document.getElementById("mortgageBtn").disabled = !hasMortgageable;
+      document.getElementById("payJailFineBtn").disabled = !myTurn || !p?.inJail || p.money < 50;
+      document.getElementById("endTurnBtn").disabled = !myTurn || state.phase === "ROLL" || state.phase === "GAME_OVER" || state.phase === "LOBBY";
+
+      document.getElementById("startOnlineMatchBtn").disabled =
+        !(state.mode === "online_host" && state.phase === "LOBBY" && state.players.length >= 2);
+
+      const banner = document.getElementById("statusBanner");
+      if (state.phase === "LOBBY") {
+        banner.textContent = `⏳ Onlayn kutish xonasi: ${state.players.length} nafar oʻyinchi ulangan (Kamida 2 kishi kerak).`;
+      } else if (state.phase === "GAME_OVER") {
+        const winner = activePlayers()[0];
+        banner.textContent = `🏆 Oʻyin yakunlandi! Gʻolib: ${winner ? winner.name : "Nomaʼlum"}.`;
+      } else if (p) {
+        banner.textContent = `Navbat: ${p.name} ${myTurn ? "(SIZNING NAVBATINGIZ)" : ""} | Mablagʻ: $${p.money} | Katak #${p.position} (${tile?.name || ""})`;
+      }
+    }
+
+    function renderAll() {
+      renderPlayers();
+      renderBoard();
+      renderLogs();
+      updateControls();
+    }
+
+    function readCurrentStatusAloud() {
+      const p = currentPlayer();
+      if (!p) return;
+      const tile = state.board[p.position];
+      const msg = `Rejim: ${state.mode === "offline" ? "Offlayn botlar bilan" : "Onlayn"}. Hozir ${p.name} navbati. Mablagʻi ${p.money} dollar. Katak: ${tile.name}.`;
+      speak(msg, true);
+    }
+
+    function showRulesHelp() {
+      const msg =
+        "Qoidalar va tugmalar: Offlayn rejimda 1 tadan 5 tagacha bot qoʻshib oʻynash mumkin. Onlayn rejimda tashkilotchi server manzili (masalan nvdaremote.com) va kod kiritib xona ochadi, 2-, 3-, 4- va 6-oʻyinchigacha shu kod bilan ulanadi. M tugmasi mikrofonni yoqadi, Space zar tashlaydi, B sotib oladi, E yurishni tugatadi, R holatni oʻqiydi.";
+      logMsg(msg, true);
+    }
+
+    // =========================================================================
+    // 8. HODISALAR VA ISHGA TUSHIRISH
+    // =========================================================================
+    document.getElementById("gameModeSelect").addEventListener("change", (e) => {
+      const val = e.target.value;
+      const offPanel = document.getElementById("offlinePanel");
+      const onPanel = document.getElementById("onlinePanel");
+      if (val === "offline") {
+        offPanel.style.display = "block";
+        onPanel.style.display = "none";
+      } else {
+        offPanel.style.display = "none";
+        onPanel.style.display = "block";
+      }
+    });
+
+    document.getElementById("startOfflineBtn").addEventListener("click", () => {
+      destroyPeer();
+      const bots = Number(document.getElementById("botCountSelect").value);
+      initOfflineGame(bots);
+    });
+
+    document.getElementById("addOneBotBtn").addEventListener("click", addBotMidGame);
+    document.getElementById("createRoomBtn").addEventListener("click", createOnlineRoom);
+    document.getElementById("joinRoomBtn").addEventListener("click", joinOnlineRoom);
+    document.getElementById("startOnlineMatchBtn").addEventListener("click", startOnlineMatch);
+    document.getElementById("toggleMicBtn").addEventListener("click", toggleMicrophone);
+
+    document.getElementById("toggleVoiceBtn").addEventListener("click", (e) => {
+      voiceEnabled = !voiceEnabled;
+      e.target.setAttribute("aria-pressed", String(voiceEnabled));
+      e.target.textContent = voiceEnabled ? "🔊 Ovozli oʻqish: YONI" : "🔇 Ovozli oʻqish: OʻCHIQ";
+      if (!voiceEnabled) {
+        if (window.AndroidTTS && typeof window.AndroidTTS.stop === "function") window.AndroidTTS.stop();
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      }
+    });
+
+    document.getElementById("toggleSfxBtn").addEventListener("click", (e) => {
+      sfxEnabled = !sfxEnabled;
+      e.target.setAttribute("aria-pressed", String(sfxEnabled));
+      e.target.textContent = sfxEnabled ? "🎵 Effektlar: YONI" : "🔕 Effektlar: OʻCHIQ";
+    });
+
+    document.getElementById("enrichBoardBtn").addEventListener("click", enrichBoardFromInternet);
+    document.getElementById("rollDiceBtn").addEventListener("click", () => dispatchAction("ROLL"));
+    document.getElementById("buyPropBtn").addEventListener("click", () => dispatchAction("BUY"));
+    document.getElementById("buildHouseBtn").addEventListener("click", () => dispatchAction("BUILD"));
+    document.getElementById("mortgageBtn").addEventListener("click", () => dispatchAction("MORTGAGE"));
+    document.getElementById("payJailFineBtn").addEventListener("click", () => dispatchAction("JAIL_FINE"));
+    document.getElementById("endTurnBtn").addEventListener("click", () => dispatchAction("END_TURN"));
+    document.getElementById("readStateBtn").addEventListener("click", readCurrentStatusAloud);
+    document.getElementById("rulesHelpBtn").addEventListener("click", showRulesHelp);
+
+    document.getElementById("submitQuestionBtn").addEventListener("click", handleSubmitQuestion);
+    document.getElementById("clearQuestionsBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY_QA);
+      renderQuestions();
+      logMsg("Saqlangan savollar tozalandi.", true);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        dispatchAction("ROLL");
+      } else if (e.key.toLowerCase() === "b") {
+        dispatchAction("BUY");
+      } else if (e.key.toLowerCase() === "e") {
+        dispatchAction("END_TURN");
+      } else if (e.key.toLowerCase() === "r") {
+        readCurrentStatusAloud();
+      } else if (e.key.toLowerCase() === "h") {
+        showRulesHelp();
+      } else if (e.key.toLowerCase() === "m") {
+        toggleMicrophone();
+      }
+    });
+
+    const savedApiKey = localStorage.getItem(STORAGE_KEY_API);
+    if (savedApiKey) {
+      document.getElementById("geminiKeyInput").value = savedApiKey;
+    }
+    renderQuestions();
+    initOfflineGame(2);
+  </script>
+</body>
+</html>
